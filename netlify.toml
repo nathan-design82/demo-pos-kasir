@@ -1,0 +1,13 @@
+# Deploy DEMO ke Netlify. Hanya ada di branch `demo-mode`; jangan di-merge ke master/produksi.
+[build]
+  command = "npm run build:demo"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Demo tidak untuk diindeks mesin pencari.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"

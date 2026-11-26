@@ -1,0 +1,79 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Ganti dengan UID pemilik dari Firebase Console > Authentication (email/password, tanpa anonymous).
+    function owner() { return request.auth != null && request.auth.uid in ['GANTI_DENGAN_UID_PEMILIK']; }
+
+    match /sync_tests/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(['id','text','createdAt'])
+                    && request.resource.data.id == id && request.resource.data.text is string && request.resource.data.text.size() <= 200;
+      allow update: if owner() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    // Order: tidak boleh dihapus. Nomor order dan waktu dibuat tidak boleh berubah. Versi tidak boleh turun (retry = versi sama).
+    // Phase 4: order yang dibayar saat offline baru tersinkron SETELAH dibayar, jadi create boleh membawa status pembayaran apa pun
+    // yang sah (bukan hanya 'unpaid'). Nominal pembayaran harus bilangan bulat tidak negatif.
+    function payStatusOk(d) { return d.paymentStatus in ['unpaid','partial','paid','refunded','partially_refunded']
+      && (!('paidTotal' in d) || (d.paidTotal is int && d.paidTotal >= 0)) && (!('refundedTotal' in d) || (d.refundedTotal is int && d.refundedTotal >= 0)); } // order lama Phase 3 belum punya field ini
+    match /orders/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.id == id && payStatusOk(request.resource.data);
+      allow update: if owner() && request.resource.data.id == id && payStatusOk(request.resource.data)
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.orderNumber == resource.data.orderNumber
+                    && request.resource.data.version >= resource.data.version;
+      allow delete: if false;
+    }
+    // Phase 4 - APPEND-ONLY: dibuat sekali; update hanya jika isi identik (retry sync idempoten); tidak pernah dihapus.
+    match /payments/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(['paymentId','orderId','paymentMethod','amount','tendered','change','paymentType','paymentStatus','createdAt','cashierId','notes'])
+                    && request.resource.data.paymentId == id && request.resource.data.orderId is string
+                    && request.resource.data.paymentMethod in ['cash','transfer','qris']
+                    && request.resource.data.paymentType in ['full','partial','settlement']
+                    && request.resource.data.paymentStatus == 'valid'
+                    && request.resource.data.amount is int && request.resource.data.amount > 0
+                    && request.resource.data.tendered is int && request.resource.data.tendered >= request.resource.data.amount
+                    && request.resource.data.change is int && request.resource.data.change >= 0
+                    && request.resource.data.createdAt is number && request.resource.data.notes is string && request.resource.data.notes.size() <= 120;
+      allow update: if owner() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    match /refunds/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(['refundId','orderId','originalPaymentId','refundAmount','refundMethod','refundReason','createdAt','authorizedBy'])
+                    && request.resource.data.refundId == id && request.resource.data.orderId is string && request.resource.data.originalPaymentId is string
+                    && request.resource.data.refundAmount is int && request.resource.data.refundAmount > 0
+                    && request.resource.data.refundMethod in ['cash','transfer','qris']
+                    && request.resource.data.refundReason is string && request.resource.data.refundReason.size() > 0 && request.resource.data.refundReason.size() <= 120
+                    && request.resource.data.authorizedBy == 'owner' && request.resource.data.createdAt is number;
+      allow update: if owner() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    match /corrections/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(['correctionId','orderId','correctedAt','correctedBy','reason','beforeSnapshot','afterSnapshot'])
+                    && request.resource.data.correctionId == id && request.resource.data.orderId is string
+                    && request.resource.data.correctedBy == 'owner' && request.resource.data.reason is string && request.resource.data.reason.size() > 0
+                    && request.resource.data.beforeSnapshot is map && request.resource.data.afterSnapshot is map && request.resource.data.correctedAt is number;
+      allow update: if owner() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    match /audit_logs/{id} {
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(['eventId','entityType','entityId','orderId','action','timestamp','actor','reason','before','after'])
+                    && request.resource.data.eventId == id && request.resource.data.entityType is string && request.resource.data.entityId is string
+                    && request.resource.data.action is string && request.resource.data.timestamp is number && request.resource.data.actor is string;
+      allow update: if owner() && request.resource.data == resource.data;
+      allow delete: if false;
+    }
+    // Menu, kategori, modifier: dinonaktifkan, bukan dihapus (histori).
+    match /{col}/{id} {
+      allow read: if owner() && col in ['menus','categories','modifier_groups'];
+      allow create, update: if owner() && col in ['menus','categories','modifier_groups'] && request.resource.data.id == id;
+      allow delete: if false;
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

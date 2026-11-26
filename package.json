@@ -1,0 +1,25 @@
+{
+ "name": "pos-warung-nasi-sambel",
+ "private": true,
+ "version": "0.7.9",
+ "type": "module",
+ "scripts": {
+  "dev": "vite --host",
+  "dev:demo": "vite --host --mode demo",
+  "build:demo": "vite build --mode demo",
+  "build": "vite build",
+  "preview": "vite preview --host",
+  "test": "node --test tests/logic.test.mjs tests/phase4.test.mjs tests/phase5.test.mjs tests/phase6.test.mjs tests/phase7.test.mjs tests/phase7a.test.mjs tests/payrule.test.mjs tests/orderhint.test.mjs tests/previewview.test.mjs tests/status.test.mjs tests/sync-gate.test.mjs tests/demo.test.mjs"
+ },
+ "dependencies": {
+  "lucide-react": "^0.453.0",
+  "react": "^18.3.1",
+  "react-dom": "^18.3.1",
+  "dexie": "^4.0.8",
+  "firebase": "^10.14.0"
+ },
+ "devDependencies": {
+  "@vitejs/plugin-react": "^4.3.1",
+  "vite": "^5.4.8"
+ }
+}
